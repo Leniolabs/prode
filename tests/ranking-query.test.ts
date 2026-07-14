@@ -15,6 +15,9 @@ describe("ranking query position numbering", () => {
     const sql = query.strings.join("");
 
     expect(sql).toContain("DENSE_RANK () OVER");
+    expect(sql).toContain(
+      'ORDER BY rq."points" DESC, rq."finalsExactHits" DESC, rq."groupsExactHits" DESC',
+    );
     expect(sql).not.toContain("\n  RANK () OVER");
   });
 
@@ -23,6 +26,9 @@ describe("ranking query position numbering", () => {
     const sql = query.strings.join("");
 
     expect(sql).toContain("DENSE_RANK () OVER");
+    expect(sql).toContain(
+      'ORDER BY rq."points" DESC, rq."finalsExactHits" DESC, rq."groupsExactHits" DESC',
+    );
     expect(sql).not.toContain("\n  RANK () OVER");
   });
 });

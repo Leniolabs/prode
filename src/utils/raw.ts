@@ -104,7 +104,21 @@ export function getSubqueryFinals(room: ProdeRoom, stages?: Stage[]) {
      WHEN pugm."goalsLeft" = pugm."goalsRight" and pugm."penaltisLeft" < pugm."penaltisRight" and m."goalsLeft" < m."goalsRight"
      THEN ${room.pointsWinner}
      else 0
-  end) points
+  end) points,
+  SUM(CASE
+    WHEN pugm."goalsLeft" = m."goalsLeft"
+      AND pugm."goalsRight" = m."goalsRight"
+      AND (
+        m."goalsLeft" <> m."goalsRight"
+        OR (
+          m."penaltisLeft" IS NOT NULL
+          AND m."penaltisRight" IS NOT NULL
+          AND pugm."penaltisLeft" = m."penaltisLeft"
+          AND pugm."penaltisRight" = m."penaltisRight"
+        )
+      )
+    THEN 1 ELSE 0
+  END) exactHits
   from "ProdeUserFinalsMatch" pugm
   inner join "Match" m on m."id" = pugm."matchId" ${
     stages
@@ -130,7 +144,12 @@ export function getSubqueryGroups(room: ProdeRoom, stage?: Stage) {
        WHEN pugm."goalsLeft" < pugm."goalsRight" and m."goalsLeft" < m."goalsRight"
        THEN ${room.pointsWinner}
        else 0
-    end) points
+    end) points,
+    SUM(CASE
+      WHEN pugm."goalsLeft" = m."goalsLeft"
+        AND pugm."goalsRight" = m."goalsRight"
+      THEN 1 ELSE 0
+    END) exactHits
     from "ProdeUserGroupMatch" pugm
     inner join "Match" m on m."id" = pugm."matchId" ${
       stage
@@ -163,7 +182,7 @@ export function getRankingQuery(
   // (1, 2, 2, 3 instead of 1, 2, 2, 4).
   return Prisma.sql`select *,
   DENSE_RANK () OVER (
-    ORDER BY rq."points" DESC
+    ORDER BY rq."points" DESC, rq."finalsExactHits" DESC, rq."groupsExactHits" DESC
 ) ranking
   FROM (select
 up."id",
@@ -176,12 +195,14 @@ case
 when fp."points" is not null and gp."points" is not null then gp."points" + fp."points"
 when gp."points" is not null then gp."points"
 when fp."points" is not null then fp."points"
-else 0 end points
+else 0 end points,
+case when fp."exactHits" is not null then fp."exactHits" else 0 end finalsExactHits,
+case when gp."exactHits" is not null then gp."exactHits" else 0 end groupsExactHits
 from "UserProde" up inner join "User" u on u."id" = up."userId"
 left outer join (${subGroups}) gp on gp."userProdeId" = up."id"
 left outer join (${subFinals}) fp on fp."userProdeId" = up."id"
 where up."prodeRoomId" = ${room.id} and up."deletedAt" is null) rq
-order by rq."points" DESC, rq."email" ASC${offsetClause}${limitClause}`;
+order by rq."points" DESC, rq."finalsExactHits" DESC, rq."groupsExactHits" DESC, rq."email" ASC${offsetClause}${limitClause}`;
 }
 
 export function getFullRankingQuery(
@@ -220,7 +241,7 @@ export function getFullRankingQuery(
   // (1, 2, 2, 3 instead of 1, 2, 2, 4).
   return Prisma.sql`select *,
   DENSE_RANK () OVER (
-    ORDER BY rq."points" DESC
+    ORDER BY rq."points" DESC, rq."finalsExactHits" DESC, rq."groupsExactHits" DESC
 ) ranking
   FROM (select
 up."id",
@@ -250,7 +271,9 @@ case
 when fp."points" is not null and gp."points" is not null then gp."points" + fp."points"
 when gp."points" is not null then gp."points"
 when fp."points" is not null then fp."points"
-else 0 end points
+else 0 end points,
+case when fp."exactHits" is not null then fp."exactHits" else 0 end finalsExactHits,
+case when gp."exactHits" is not null then gp."exactHits" else 0 end groupsExactHits
 from "UserProde" up inner join "User" u on u."id" = up."userId"
 left outer join (${subGroups}) gp on gp."userProdeId" = up."id"
 left outer join (${subFinals}) fp on fp."userProdeId" = up."id"
@@ -272,7 +295,7 @@ left outer join (${subGroupJ}) gpJ on gpJ."userProdeId" = up."id"
 left outer join (${subGroupK}) gpK on gpK."userProdeId" = up."id"
 left outer join (${subGroupL}) gpL on gpL."userProdeId" = up."id"
 where up."prodeRoomId" = ${room.id} and up."deletedAt" is null) rq
-order by rq."points" DESC, rq."email" ASC${offsetClause}${limitClause}`;
+order by rq."points" DESC, rq."finalsExactHits" DESC, rq."groupsExactHits" DESC, rq."email" ASC${offsetClause}${limitClause}`;
 }
 
 export function getUserFullRankingQuery(
